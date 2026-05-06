@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title> P2P chat </title>
+    <meta charset="utf-8" />
+    <style>
+        /* --- Base & Reset --- */
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { 
+            display: flex; 
+            height: 100vh; 
+            overflow: hidden; 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #ffffff;
+            color: #111827;
+        }
+
+        /* --- Color Palette --- */
+        :root {
+            --primary: #6366f1;
+            --bg-light: #f9fafb;
+            --bg-gray: #f3f4f6;
+            --border: #e5e7eb;
+            --text-main: #111827;
+            --text-muted: #6b7280;
+            --tag-orange-bg: #ffedd5;
+            --tag-orange-txt: #c2410c;
+            --tag-green-bg: #dcfce7;
+            --tag-green-txt: #15803d;
+            --tag-gray-bg: #f3f4f6;
+            --tag-gray-txt: #4b5563;
+        }
+
+        /* --- 1. Message List Panel --- */
+        .list-panel {
+            width: 320px;
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            background: #ffffff;
+        }
+        .list-header {
+            padding: 24px 20px 16px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .list-header h2 { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px;}
+        .list-header .count {
+            background: var(--bg-gray); padding: 2px 8px; border-radius: 12px;
+            font-size: 12px; color: var(--text-muted);
+        }
+        .add-btn {
+            width: 30px; height: 30px; border-radius: 50%;
+            background: var(--primary); color: white;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; font-size: 20px; line-height: 1;
+        }
+        
+        #peerList { flex: 1; overflow-y: auto; padding: 0 10px 20px; }
+
+        .peer-item {
+            display: flex; padding: 12px; margin-bottom: 4px;
+            border-radius: 12px; cursor: pointer; transition: background 0.2s;
+            position: relative; /* Needed for notification dot positioning */
+        }
+        .peer-item:hover { background: var(--bg-light); }
+        .peer-item.active { background: var(--bg-light); }
+        
+        .avatar {
+            width: 44px; height: 44px; border-radius: 50%;
+            background: #e2e8f0; display: flex; align-items: center; justify-content: center;
+            margin-right: 12px; flex-shrink: 0; font-size: 20px;
+        }
+        .peer-info { flex: 1; min-width: 0; padding-right: 15px; }
+        .peer-top { display: flex; justify-content: space-between; margin-bottom: 2px; }
+        .peer-name { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-main); }
+        .peer-snippet { font-size: 13px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 6px; }
+        .peer-tags { display: flex; gap: 6px; }
+        .tag { padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 500; }
+        .tag-orange { background: var(--tag-orange-bg); color: var(--tag-orange-txt); }
+        .tag-green { background: var(--tag-green-bg); color: var(--tag-green-txt); }
+        .tag-gray { background: var(--tag-gray-bg); color: var(--tag-gray-txt); }
+
+        /* Messenger-Style Unread Notification Rules */
+        .peer-item.unread .peer-name { font-weight: 800; color: #000; }
+        .peer-item.unread .peer-snippet { font-weight: 600; color: var(--primary); }
+        .peer-item.unread::after {
+            content: '';
+            position: absolute;
+            right: 16px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 10px;
+            height: 10px;
+            background: var(--primary);
+            border-radius: 50%;
+            box-shadow: 0 0 0 2px #fff;
+        }
+
+        .broadcast-btn {
+            background: var(--bg-light); color: var(--text-main);
+            padding: 12px; margin: 0 10px 10px; text-align: center;
+            border-radius: 12px; cursor: pointer; font-weight: 600; font-size: 14px;
+        }
+        .broadcast-btn.active { background: var(--primary); color: white; }
+
+        /* --- 2. Main Chat Area --- */
+        .chat-panel {
+            flex: 1;
+            display: flex; flex-direction: column;
+            background: #ffffff;
+        }
+        .chat-header {
+            padding: 16px 24px; border-bottom: 1px solid var(--border);
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .chat-header-info { display: flex; align-items: center; gap: 12px; }
+        .header-status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+        .status-dot { width: 8px; height: 8px; background: #22c55e; border-radius: 50%; }
+
+        .messages-container {
+            flex: 1; padding: 24px; overflow-y: auto;
+            display: flex; flex-direction: column; gap: 16px;
+        }
+        .msg-row { display: flex; align-items: flex-end; gap: 8px; max-width: 75%; }
+        .msg-row.incoming { align-self: flex-start; }
+        .msg-row.outgoing { align-self: flex-end; flex-direction: row-reverse; }
+        
+        .msg-bubble {
+            padding: 10px 16px; border-radius: 18px; font-size: 14px; line-height: 1.4;
+        }
+        .msg-row.incoming .msg-bubble {
+            background: var(--bg-gray); color: var(--text-main);
+            border-bottom-left-radius: 4px;
+        }
+        .msg-row.outgoing .msg-bubble {
+            background: var(--primary); color: white;
+            border-bottom-right-radius: 4px;
+        }
+        .msg-row .avatar { width: 28px; height: 28px; font-size: 14px; margin: 0;}
+
+        .input-panel { padding: 20px 24px; }
+        .input-wrapper {
+            display: flex; align-items: center;
+            border: 1px solid var(--border); border-radius: 12px;
+            padding: 8px 16px; background: #ffffff;
+        }
+        .input-icon { color: var(--text-muted); cursor: pointer; font-size: 20px; padding: 4px; }
+        .input-wrapper input {
+            flex: 1; border: none; outline: none; padding: 8px 12px;
+            font-size: 14px; color: var(--text-main);
+        }
+        .send-btn {
+            color: var(--primary); background: none; border: none;
+            cursor: pointer; font-size: 20px; padding: 4px; display: flex;
+        }
+
+        .empty-state { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text-muted); font-size: 14px; }
+    </style>
+</head>
+<body>
+
+    <aside class="list-panel">
+        <div class="list-header">
+            <h2>Messages <span class="count">3</span></h2>
+            <div class="add-btn">+</div>
+        </div>
+        
+        <div class="broadcast-btn" id="broadcastBtn" onclick="selectBroadcast()">📢 Broadcast</div>
+        
+        <div id="peerList">
+            <div style="text-align:center;color:#6b7280;padding:20px;font-size:13px;">Loading data...</div>
+        </div>
+    </aside>
+
+    <main class="chat-panel">
+        <div id="emptyView" class="empty-state">Select a conversation to view messages</div>
+        
+        <header class="chat-header" id="header" style="display:none;">
+            <div class="chat-header-info">
+                <div class="avatar" id="headerAvatar">👤</div>
+                <div>
+                    <h2 id="currentPeerName" style="font-size: 16px; font-weight: 700;">-</h2>
+                    <div class="header-status"><div class="status-dot"></div> Online (ID: <span id="my-id">-</span>)</div>
+                </div>
+            </div>
+        </header>
+
+        <div class="messages-container" id="messages" style="display:none;"></div>
+
+        <div class="input-panel" id="inputArea" style="display:none;">
+            <div class="input-wrapper">
+                <input type="text" id="messageInput" placeholder="Type a message" onkeypress="if(event.key==='Enter') sendMessage()" autocomplete="off">
+                <button class="send-btn" onclick="sendMessage()">➤</button>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        var currentPeer = null;
+        var myPeerId = null;
+
+        function callAPI(url, method, data, callback) {
+            var xhr = new XMLHttpRequest();
+            xhr.open(method, window.location.origin + url, true);
+            xhr.setRequestHeader('Content-Type', 'application/json');
+            xhr.onreadystatechange = function() {
+                if (xhr.readyState === 4) {
+                    if (xhr.status === 200) {
+                        try { callback(JSON.parse(xhr.responseText)); } 
+                        catch(e) { callback(null); }
+                    } else { callback(null); }
+                }
+            };
+            if (data) xhr.send(JSON.stringify(data)); else xhr.send();
+        }
+
+        function loadPeers() {
+            callAPI('/api/peers', 'GET', null, function(result) {
+                var html = '';
+                
+                // Static Channels
+                html += createPeerHTML('channel_1', 'Channel 1', '#', 'General discussion', 'tag-orange', 'Question', false);
+                html += createPeerHTML('channel_2', 'Channel 2', '#', 'Project updates', 'tag-green', 'Updates', false);
+                html += createPeerHTML('channel_3', 'Channel 3', '#', 'Random talk', 'tag-gray', 'Some content', false);
+
+                // Dynamic Peers
+                if (result && result.peers && result.peers.length > 0) {
+                    for (var i = 0; i < result.peers.length; i++) {
+                        var peer = result.peers[i];
+                        var isUnread = peer.unread ? true : false;
+                        var snippet = peer.unread ? 'New message waiting...' : 'Click to view history';
+                        html += createPeerHTML(peer.peer_id, 'Peer ' + peer.peer_id, peer.peer_id, snippet, 'tag-gray', 'Connected', isUnread);
+                    }
+                }
+                document.getElementById('peerList').innerHTML = html;
+                restoreSelection();
+                refreshPeerHighlight();
+            });
+        }
+
+        function createPeerHTML(idStr, name, icon, snippet, tagClass, tagText, isUnread) {
+            var val = typeof idStr === 'string' && idStr.startsWith('channel') ? `'${idStr}'` : idStr;
+            var unreadClass = isUnread ? ' unread' : ''; 
+            
+            return `<div class="peer-item${unreadClass}" data-id="${idStr}" onclick="selectItem(${val})">
+                        <div class="avatar">${icon}</div>
+                        <div class="peer-info">
+                            <div class="peer-top"><span class="peer-name">${name}</span></div>
+                            <div class="peer-snippet">${snippet}</div>
+                            <div class="peer-tags"><span class="tag ${tagClass}">${tagText}</span></div>
+                        </div>
+                    </div>`;
+        }
+
+        function restoreSelection() {
+            if (currentPeer) return;
+            var savedPeer = localStorage.getItem('currentPeer');
+            if (savedPeer) {
+                if (savedPeer === 'broadcast') selectBroadcast();
+                else if (savedPeer.startsWith('channel_')) selectItem(savedPeer);
+                else selectItem(parseInt(savedPeer));
+            }
+        }
+
+        function refreshPeerHighlight() {
+            var items = document.querySelectorAll('.peer-item');
+            items.forEach(i => i.classList.remove('active'));
+            document.getElementById('broadcastBtn').classList.remove('active');
+
+            if (currentPeer === 'broadcast') {
+                document.getElementById('broadcastBtn').classList.add('active');
+            } else {
+                var activeItem = document.querySelector(`.peer-item[data-id="${currentPeer}"]`);
+                if (activeItem) activeItem.classList.add('active');
+            }
+        }
+
+        function selectBroadcast() {
+            currentPeer = 'broadcast';
+            localStorage.setItem('currentPeer', 'broadcast');
+            showChat('Broadcast to All', '📢');
+        }
+
+        function selectItem(id) {
+            currentPeer = id;
+            localStorage.setItem('currentPeer', id);
+            
+            var clickedItem = document.querySelector(`.peer-item[data-id="${id}"]`);
+            if (clickedItem) clickedItem.classList.remove('unread');
+
+            var isChannel = typeof id === 'string' && id.startsWith('channel');
+            var name = isChannel ? 'Channel ' + id.split('_')[1] : 'Peer ' + id;
+            showChat(name, isChannel ? '#' : '👤');
+        }
+
+        function showChat(name, icon) {
+            document.getElementById('currentPeerName').textContent = name;
+            document.getElementById('headerAvatar').textContent = icon;
+            document.getElementById('emptyView').style.display = 'none';
+            document.getElementById('header').style.display = 'flex';
+            document.getElementById('messages').style.display = 'flex';
+            document.getElementById('inputArea').style.display = 'block';
+            refreshPeerHighlight();
+            loadMessages();
+        }
+
+        function loadMessages() {
+            if (!currentPeer) return;
+            var data = {};
+            if (currentPeer === 'broadcast') data.broadcast = true;
+            else if (typeof currentPeer === 'string') data.channel_id = currentPeer.split('_')[1];
+            else data.peer_id = currentPeer;
+
+            callAPI('/api/chat', 'POST', data, function(result) {
+                if (currentPeer === 'broadcast') {
+                    document.getElementById('messages').innerHTML = '<div style="text-align:center;color:#6b7280;padding:20px;margin:auto;">Global broadcast mode. History not displayed.</div>';
+                } else {
+                    displayMessages(result);
+                }
+            });
+        }
+
+        function displayMessages(result) {
+            var messagesDiv = document.getElementById('messages');
+            var html = '';
+
+            if (result && result.messages && result.messages.length > 0) {
+                for (var i = 0; i < result.messages.length; i++) {
+                    var msg = result.messages[i];
+                    var isOwn = (parseInt(msg.from) === parseInt(myPeerId));
+                    var rowClass = isOwn ? 'outgoing' : 'incoming';
+                    var avatarIcon = isOwn ? 'Me' : '👤';
+
+                    html += `<div class="msg-row ${rowClass}">
+                                <div class="avatar">${avatarIcon}</div>
+                                <div class="msg-bubble">${msg.data}</div>
+                             </div>`;
+                }
+            } else {
+                html = '<div style="text-align:center;color:#6b7280;padding:20px;margin:auto;">No messages yet</div>';
+            }
+    
+            var wasAtBottom = (messagesDiv.scrollHeight - messagesDiv.scrollTop <= messagesDiv.clientHeight + 50);
+            messagesDiv.innerHTML = html;
+            if (wasAtBottom || result.messages.length <= 10) {
+                setTimeout(() => messagesDiv.scrollTop = messagesDiv.scrollHeight, 10);
+            }
+        }
+
+        function sendMessage() {
+            var input = document.getElementById('messageInput');
+            var message = input.value.trim();
+            if (!message || !currentPeer) return;
+
+            var data = { message: message };
+            if (currentPeer === 'broadcast') { /* broadcast implies no target */ }
+            else if (typeof currentPeer === 'string') data.channel_id = currentPeer.split('_')[1];
+            else data.target_peer_id = currentPeer;
+
+            callAPI('/api/send', 'POST', data, function(result) {
+                if (result && result.status === 'success') {
+                    input.value = '';
+                    setTimeout(loadMessages, 150); 
+                }
+            });
+        }
+
+        function init() {
+            callAPI('/api/me', 'GET', null, function(result) {
+                if (result) {
+                    myPeerId = parseInt(result.peer_id);
+                    document.getElementById('my-id').textContent = myPeerId;
+                }
+            });
+            setTimeout(function() {
+                loadPeers();
+                setInterval(loadPeers, 5000);
+                setInterval(() => { if (currentPeer) loadMessages(); }, 2000);
+            }, 100);
+        }
+
+        init();
+    </script>
+</body>
+</html>
